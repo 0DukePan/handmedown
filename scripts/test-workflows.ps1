@@ -32,7 +32,7 @@ foreach ($path in @($releasePath, $ciPath)) {
 $release = [System.IO.File]::ReadAllText($releasePath, [System.Text.Encoding]::UTF8)
 $ci = [System.IO.File]::ReadAllText($ciPath, [System.Text.Encoding]::UTF8)
 
-# The six targets, in the same spelling the rehearsal builds and the installers parse.
+# The seven targets, in the same spelling the rehearsal builds and the installers parse.
 $expectedTargets = @(
     'linux/amd64'
     'linux/arm64'
@@ -40,6 +40,7 @@ $expectedTargets = @(
     'darwin/arm64'
     'darwin/amd64'
     'windows/amd64'
+    'windows/arm64'
 )
 
 Write-Host 'release workflow' -ForegroundColor Cyan
@@ -49,7 +50,7 @@ foreach ($match in [regex]::Matches($release, 'goos:\s*([a-z]+)\s*,\s*goarch:\s*
     $declared += ('{0}/{1}' -f $match.Groups[1].Value, $match.Groups[2].Value)
 }
 $declared = @($declared | Sort-Object -Unique)
-Check 'declares exactly the six artefact targets' (
+Check 'declares exactly the seven artefact targets' (
     (@($declared | Sort-Object) -join ',') -eq (@($expectedTargets | Sort-Object) -join ',')
 ) ("declared: " + ($declared -join ', '))
 

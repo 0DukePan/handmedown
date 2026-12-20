@@ -103,8 +103,13 @@ $ldflags = '-s -w -X github.com/0DukePan/handmedown/agent/internal/version.Versi
 
 Push-Location $agent
 try {
-    & go build -trimpath -ldflags $ldflags -o (Join-Path $dist 'hand_windows_amd64.exe') .\cmd\hand
+    $windowsFixture = Join-Path $dist 'hand_windows_amd64.exe'
+    & go build -trimpath -ldflags $ldflags -o $windowsFixture .\cmd\hand
     if ($LASTEXITCODE -ne 0) { throw 'fixture build (windows) failed' }
+    # Selection test: the arm64 installer path is driven with a native copy under the arm64 name, so
+    # the installed-copy smoke test can execute on this amd64 machine. The rehearsal builds the real
+    # windows/arm64 PE and verifies its machine field.
+    Copy-Item -LiteralPath $windowsFixture -Destination (Join-Path $dist 'hand_windows_arm64.exe')
 
     $previousGoos = $env:GOOS; $previousGoarch = $env:GOARCH
     $env:GOOS = 'linux'; $env:GOARCH = 'arm64'; $env:CGO_ENABLED = '0'
@@ -118,7 +123,7 @@ function Write-Sums([string]$Directory, [hashtable]$Hashes) {
     [System.IO.File]::WriteAllText((Join-Path $Directory 'SHA256SUMS.txt'), (($lines -join "`n") + "`n"), (New-Object System.Text.UTF8Encoding($false)))
 }
 
-$assets = @('hand_windows_amd64.exe', 'hand_linux_arm64')
+$assets = @('hand_windows_amd64.exe', 'hand_windows_arm64.exe', 'hand_linux_arm64')
 $goodHashes = @{}
 foreach ($asset in $assets) { $goodHashes[$asset] = (Get-FileHash -LiteralPath (Join-Path $dist $asset) -Algorithm SHA256).Hash.ToLower() }
 Write-Sums $dist $goodHashes
@@ -145,6 +150,7 @@ $mismatchUrl = "http://127.0.0.1:$port/release-mismatch"
 $saved = @{
     HAND_BASE_URL = $env:HAND_BASE_URL; HAND_INSTALL_DIR = $env:HAND_INSTALL_DIR
     HAND_NO_PATH = $env:HAND_NO_PATH; HAND_USER_PATH = $env:HAND_USER_PATH; HAND_TARGET = $env:HAND_TARGET
+    PROCESSOR_ARCHITECTURE = $env:PROCESSOR_ARCHITECTURE
 }
 $env:HAND_NO_PATH = '1'
 
@@ -178,6 +184,30 @@ try {
     $result = Invoke-PsInstaller
     $count = @(Get-ChildItem -LiteralPath $psInstallDir -File).Count
     Check 're-installing is idempotent' (($result.Code -eq 0) -and ($count -eq 1)) "exit=$($result.Code) files=$count"
+
+    # Windows ARM64 selects the arm64 artefact through the same manifest.
+    $env:HAND_BASE_URL = $baseUrl
+    $env:PROCESSOR_ARCHITECTURE = 'ARM64'
+    $armDir = Join-Path $work 'ps-arm64'
+    $env:HAND_INSTALL_DIR = $armDir
+    $result = Invoke-PsInstaller
+    Check 'install.ps1 selects windows/arm64 on an ARM64 host' `
+        (($result.Code -eq 0) -and ($result.Output -match 'asset:\s+hand_windows_arm64\.exe')) $result.Output.Trim()
+    $armExe = Join-Path $armDir 'hand.exe'
+    Check 'the arm64-selected install exists' (Test-Path -LiteralPath $armExe) $result.Output.Trim()
+    if (Test-Path -LiteralPath $armExe) {
+        $reported = (& $armExe version) -join ' '
+        Check 'the arm64-selected install reports the release version' ($reported -match 'v9\.9\.9-test') $reported
+    }
+
+    $env:PROCESSOR_ARCHITECTURE = 'IA64'
+    $env:HAND_INSTALL_DIR = (Join-Path $work 'ps-unsupported')
+    $result = Invoke-PsInstaller
+    Check 'an unsupported Windows architecture fails with a readable message' `
+        (($result.Code -ne 0) -and ($result.Output -match 'windows/amd64 and windows/arm64')) $result.Output.Trim()
+
+    $env:PROCESSOR_ARCHITECTURE = $saved['PROCESSOR_ARCHITECTURE']
+    $env:HAND_INSTALL_DIR = $psInstallDir
 
     $env:HAND_BASE_URL = $mismatchUrl
     $badDir = Join-Path $work 'ps-bad'

@@ -7,6 +7,17 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 promises; the wire protocol carries a `v` field so the brain can refuse an agent it does not understand
 instead of guessing.
 
+## [0.1.1] - 2026-12-20
+
+### Added
+
+- Windows/ARM64 agent target: `hand_windows_arm64.exe` is now part of the release contract. The
+  rehearsal builds and verifies its PE header (`0xAA64`), the tagged workflow declares it in the
+  matrix and refuses to publish without it, `install.ps1` selects `windows/amd64` or
+  `windows/arm64` from `PROCESSOR_ARCHITECTURE` (and fails clearly on anything else), and
+  `install.sh` honours `PROCESSOR_ARCHITECTURE` under Git Bash. README, workflow and installer tests
+  now describe seven targets.
+
 ## [0.1.0] - 2026-12-20
 
 ### Added
@@ -96,9 +107,9 @@ Sizes are from a local Windows/amd64 build on 2026-12-20, because they are the a
 | Artifact | Size |
 |---|---:|
 | `hand.exe` (agent, `-ldflags "-s -w"`) | <!-- size:agent -->7.12 MB<!-- /size:agent --> |
-| brain `mix release` | <!-- size:brain -->125.38 MB<!-- /size:brain --> |
+| brain `mix release` | <!-- size:brain -->125.74 MB<!-- /size:brain --> |
 
-The <!-- size:ratio -->17.6x<!-- /size:ratio --> gap is why the agent is Go: it has to run on a phone that already has an OS.
+The <!-- size:ratio -->17.7x<!-- /size:ratio --> gap is why the agent is Go: it has to run on a phone that already has an OS.
 
 ### Notes
 

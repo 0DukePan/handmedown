@@ -7,7 +7,8 @@
     { "goos": "linux",   "goarch": "arm",   "ext": "" },
     { "goos": "darwin",  "goarch": "arm64", "ext": "" },
     { "goos": "darwin",  "goarch": "amd64", "ext": "" },
-    { "goos": "windows", "goarch": "amd64", "ext": ".exe" }
+    { "goos": "windows", "goarch": "amd64", "ext": ".exe" },
+    { "goos": "windows", "goarch": "arm64", "ext": ".exe" }
   ],
   "agent_pattern": "hand_{goos}_{goarch}{ext}",
   "brain_pattern": "handmedown-brain_{version}_{goos}_{goarch}.tar.gz",

@@ -31,25 +31,30 @@ $repo = if ($env:HAND_REPO) { $env:HAND_REPO } else { '0DukePan/handmedown' }
 $version = if ($env:HAND_VERSION) { $env:HAND_VERSION } else { 'latest' }
 $installDir = if ($env:HAND_INSTALL_DIR) { $env:HAND_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'handmedown\bin' }
 
-# Windows only ships one target in v0.1. The guard is explicit so an arm64 Windows user gets a clear
-# message instead of an x86 binary that will not start.
-if ($env:PROCESSOR_ARCHITECTURE -and $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
-    throw "hand: this build targets windows/amd64; your architecture is $($env:PROCESSOR_ARCHITECTURE). Build from source instead."
+# Windows ships amd64 and arm64 agents. Pick the target from the architecture Windows reports; an
+# unknown architecture gets a clear message instead of a binary that will not start.
+$architecture = if ($env:PROCESSOR_ARCHITECTURE) { $env:PROCESSOR_ARCHITECTURE.ToUpperInvariant() } else { 'AMD64' }
+$wantedArch = switch ($architecture) {
+    'AMD64' { 'amd64' }
+    'ARM64' { 'arm64' }
+    default {
+        throw "hand: this build targets windows/amd64 and windows/arm64; your architecture is $architecture. Build from source instead."
+    }
 }
 
 # The artefact name comes from the shared release manifest, so there is one place that defines it.
 $manifestPath = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'release-assets.json'
 if (Test-Path -LiteralPath $manifestPath) {
     $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-    $windowsTarget = $manifest.agent_targets | Where-Object { $_.goos -eq 'windows' } | Select-Object -First 1
-    if (-not $windowsTarget) { throw 'hand: release manifest declares no windows target' }
+    $windowsTarget = $manifest.agent_targets | Where-Object { $_.goos -eq 'windows' -and $_.goarch -eq $wantedArch } | Select-Object -First 1
+    if (-not $windowsTarget) { throw "hand: release manifest declares no windows/$wantedArch target" }
     $ext = ''
     if ($windowsTarget.PSObject.Properties.Name -contains 'ext') { $ext = $windowsTarget.ext }
     $asset = $manifest.agent_pattern.Replace('{goos}', $windowsTarget.goos).Replace('{goarch}', $windowsTarget.goarch).Replace('{ext}', $ext)
 } else {
     # Build-from-source checkouts (and the raw-URL one-liner before a release exists) may not have the
     # manifest beside the script; the name is still the same contract.
-    $asset = 'hand_windows_amd64.exe'
+    $asset = "hand_windows_${wantedArch}.exe"
 }
 $checksumFile = if ($manifest -and $manifest.checksums) { $manifest.checksums } else { 'SHA256SUMS.txt' }
 $versionEnv = if ($manifest -and $manifest.env) { $manifest.env.version } else { 'HAND_VERSION' }

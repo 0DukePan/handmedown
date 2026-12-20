@@ -93,6 +93,9 @@ refuse to install on a mismatch. Neither needs root, an administrator, or a rebo
 **Termux** needs `curl` first (`pkg install curl`) — a phone is an ordinary Linux userland on an
 arm64 kernel, which is why there is no separate Android artefact.
 
+**Windows** builds exist for x64 and ARM64. The PowerShell installer picks `windows/amd64` or
+`windows/arm64` from `PROCESSOR_ARCHITECTURE` and fails clearly on any other architecture.
+
 **Uninstall** is a file and a `PATH` entry: delete `%LOCALAPPDATA%\handmedown` on Windows, or
 `~/.local/bin/hand` on macOS and Linux. Nothing else is installed; no service is registered.
 
@@ -252,7 +255,7 @@ The documentation is checked too, not just written:
 ```powershell
 scripts\tasks.ps1 test-readme        # every command and link in this README exists
 scripts\tasks.ps1 test-workflows     # the release workflow matches the artefact contract
-scripts\tasks.ps1 release-test       # build and verify all six artefacts, offline
+scripts\tasks.ps1 release-test       # build and verify all seven artefacts, offline
 scripts\tasks.ps1 test-installers    # both installers, against a stubbed release
 scripts\tasks.ps1 measure-sizes      # the sizes quoted above, against a real build
 scripts\tasks.ps1 demo-gif           # regenerate docs/demo.gif from a real `hand demo`
@@ -264,7 +267,7 @@ Artefact names, size budgets and the environment variables the installers read l
 workflow check, the installers and their tests.
 
 Targets: `linux/amd64`, `linux/arm64`, `linux/arm`, `darwin/arm64`, `darwin/amd64`,
-`windows/amd64`.
+`windows/amd64`, `windows/arm64`.
 
 ## Documentation
 
@@ -279,11 +282,11 @@ Targets: `linux/amd64`, `linux/arm64`, `linux/arm`, `darwin/arm64`, `darwin/amd6
 
 ## Status
 
-Shipped in `v0.1.0`: the runner, the journal, the scheduler, leases, the dashboard, battery-aware
-placement and 75% duty-cycle pacing on battery, TLS on the link (`HAND_TLS_CERT` / `HAND_TLS_KEY`),
-the installers and the release rehearsal. Still open: signed binaries, standby-brain clustering,
-Windows/arm64, and a Termux package. macOS is 64-bit only: Go no longer ships a 32-bit Darwin target.
-Known gaps are listed in [docs/DESIGN.md](docs/DESIGN.md).
+Shipped: the runner, the journal, the scheduler, leases, the dashboard, battery-aware placement and
+75% duty-cycle pacing on battery, TLS on the link (`HAND_TLS_CERT` / `HAND_TLS_KEY`), the installers
+and the release rehearsal (`v0.1.0`), plus the `windows/arm64` agent (`v0.1.1`). Still open: signed
+binaries, standby-brain clustering, and a Termux package. macOS is 64-bit only: Go no longer ships a
+32-bit Darwin target. Known gaps are listed in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## License
 

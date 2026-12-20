@@ -7,7 +7,7 @@
 # A release that only CI can perform is a release you cannot debug. This is the same work the tagged
 # workflow does, runnable on a laptop with no network, no remote and no `gh`:
 #
-#   1. build hand_<goos>_<goarch>[.exe] for the six advertised targets, statically, with -trimpath
+#   1. build hand_<goos>_<goarch>[.exe] for the seven advertised targets, statically, with -trimpath
 #   2. inject the version at link time, so the binary and the tag cannot disagree
 #   3. write SHA256SUMS.txt in sha256sum format, because the installers parse it
 #   4. verify every artefact by its own bytes - ELF/Mach-O/PE *and* the architecture inside the
@@ -82,7 +82,7 @@ function Check([string]$Name, [bool]$Ok, [string]$Detail = '') {
 #   Mach-O   64-bit little-endian magic CF FA ED FE at 0; cputype, 4 bytes little-endian, at 4.
 #            0x0100000C arm64, 0x01000007 x86_64.
 #   PE       "MZ" at 0; e_lfanew, 4 bytes little-endian, at 0x3C; "PE\0\0" and machine at that offset.
-#            0x8664 x86-64.
+#            0x8664 x86-64, 0xAA64 arm64.
 $targets = @(
     @{ Goos = 'linux';   Goarch = 'amd64'; Kind = 'elf';   Machine = 0x3E; Class = 2; Want = 'ELF x86-64' }
     @{ Goos = 'linux';   Goarch = 'arm64'; Kind = 'elf';   Machine = 0xB7; Class = 2; Want = 'ELF aarch64' }
@@ -90,6 +90,7 @@ $targets = @(
     @{ Goos = 'darwin';  Goarch = 'arm64'; Kind = 'macho'; CpuType = 0x0100000C; Want = 'Mach-O arm64' }
     @{ Goos = 'darwin';  Goarch = 'amd64'; Kind = 'macho'; CpuType = 0x01000007; Want = 'Mach-O x86_64' }
     @{ Goos = 'windows'; Goarch = 'amd64'; Kind = 'pe';    Machine = 0x8664;       Want = 'PE x86-64' }
+    @{ Goos = 'windows'; Goarch = 'arm64'; Kind = 'pe';    Machine = 0xAA64;       Want = 'PE arm64' }
 )
 
 function Get-ArtifactName($Target) {
@@ -200,7 +201,7 @@ function Test-Artifact([string]$Path, $Target, [string]$ExpectedSha256) {
                 } else {
                     $machine = Read-Le16 $head ($peOffset + 4)
                     if ($machine -ne $Target.Machine) {
-                        $formatProblem = ("PE machine 0x{0:X4}, want 0x{1:X4} (x86-64)" -f $machine, $Target.Machine)
+                        $formatProblem = ("PE machine 0x{0:X4}, want 0x{1:X4} ({2})" -f $machine, $Target.Machine, $Target.Want)
                     }
                 }
             }
@@ -394,9 +395,9 @@ $namesDetail = ''
 if ($missing.Count -gt 0) { $namesDetail = 'missing: ' + ($missing -join ', ') }
 if ($extra.Count -gt 0) {
     if ($namesDetail) { $namesDetail += '; ' }
-    $namesDetail += 'not one of the six targets: ' + ($extra -join ', ')
+    $namesDetail += 'not one of the expected targets: ' + ($extra -join ', ')
 }
-Check 'the directory holds exactly the six artefacts, no more and no fewer' ($missing.Count -eq 0 -and $extra.Count -eq 0) $namesDetail
+Check ("the directory holds exactly the {0} artefacts, no more and no fewer" -f $expectedNames.Count) ($missing.Count -eq 0 -and $extra.Count -eq 0) $namesDetail
 
 $sums = Read-Sums $sumsPath
 $sumsDetail = 'missing'
@@ -437,7 +438,7 @@ $hostTarget = $targets | Where-Object { $_.Goos -eq $hostGoos -and $_.Goarch -eq
 
 if (-not $hostTarget) {
     Check 'the artefact for this machine runs' $false `
-        ("this host is {0}/{1}, which is not one of the six targets; run the rehearsal on a machine this release supports" -f $hostGoos, $hostGoarch)
+        ("this host is {0}/{1}, which is not one of the {2} targets; run the rehearsal on a machine this release supports" -f $hostGoos, $hostGoarch, $targets.Count)
 } else {
     $nativeName = Get-ArtifactName $hostTarget
     $native = Join-Path $outPath $nativeName

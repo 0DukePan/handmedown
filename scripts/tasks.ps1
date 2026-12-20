@@ -7,7 +7,7 @@
 #   scripts\tasks.ps1 brain        run the brain (dev)
 #   scripts\tasks.ps1 proof        local proof: hard-kill a run, prove finished work is not repeated
 #   scripts\tasks.ps1 e2e          end-to-end: brain, agent, lease, completion, brain crash
-#   scripts\tasks.ps1 release-rehearsal [vX.Y.Z]   build + verify the six release artefacts offline
+#   scripts\tasks.ps1 release-rehearsal [vX.Y.Z]   build + verify the seven release artefacts offline
 #   scripts\tasks.ps1 release-test                 test that rehearsal: names, formats, checksums, corruption
 #
 # There is deliberately no Makefile: `make` is not on Windows by default, and a task runner that only
@@ -189,7 +189,7 @@ function Invoke-ReleaseRehearsal {
 }
 
 # The rehearsal's own test. It lives in the normal task list rather than in check because it builds
-# six binaries: cheap enough to run on purpose, too slow to run on every edit.
+# seven binaries: cheap enough to run on purpose, too slow to run on every edit.
 function Invoke-ReleaseTest {
     Need-Toolchains
     Invoke-ChildScript (Join-Path $repo 'scripts\release-test.ps1')
@@ -257,7 +257,7 @@ handmedown tasks
   scripts\tasks.ps1 proof     local proof: hard-kill and resume a run
   scripts\tasks.ps1 e2e       end-to-end: brain, agent, lease, completion, brain crash
   scripts\tasks.ps1 tls-proof end-to-end over HTTPS/WSS with a test certificate
-  scripts\tasks.ps1 release-rehearsal [vX.Y.Z]   build + verify the six release artefacts offline
+  scripts\tasks.ps1 release-rehearsal [vX.Y.Z]   build + verify the seven release artefacts offline
   scripts\tasks.ps1 release-test      test that rehearsal: names, formats, checksums, corruption
   scripts\tasks.ps1 test-installers   both installers, against a stubbed release over loopback
   scripts\tasks.ps1 test-workflows    the release/CI workflows match the artefact contract

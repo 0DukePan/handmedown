@@ -40,14 +40,15 @@ function Check([string]$Name, [bool]$Ok, [string]$Detail = '') {
     }
 }
 
-# The six advertised targets, written out here rather than imported from the rehearsal: these
+# The seven advertised targets, written out here rather than imported from the rehearsal: these
 # expectations are the acceptance criteria, and a test that shared the implementation's table would
 # agree with the implementation even when both were wrong.
 #   ELF: e_machine is a 2-byte little-endian field at offset 18 in both ELF32 and ELF64.
 #        0x3E = x86-64, 0xB7 = AArch64, 0x28 = ARM. EI_CLASS at offset 4 is 2 for 64-bit, 1 for 32-bit.
 #   Mach-O: 64-bit little-endian magic CF FA ED FE; cputype at offset 4, 0x0100000C = arm64,
 #        0x01000007 = x86_64.
-#   PE: "MZ" at offset 0, e_lfanew at offset 0x3C, "PE\0\0" there, machine 0x8664 = x86-64.
+#   PE: "MZ" at offset 0, e_lfanew at offset 0x3C, "PE\0\0" there, machine 0x8664 = x86-64,
+#        0xAA64 = arm64.
 $targets = @(
     @{ Goos = 'linux';   Goarch = 'amd64'; Name = 'hand_linux_amd64';       Kind = 'elf';   Machine = 0x3E;       Class = 2 }
     @{ Goos = 'linux';   Goarch = 'arm64'; Name = 'hand_linux_arm64';       Kind = 'elf';   Machine = 0xB7;       Class = 2 }
@@ -55,6 +56,7 @@ $targets = @(
     @{ Goos = 'darwin';  Goarch = 'arm64'; Name = 'hand_darwin_arm64';      Kind = 'macho'; CpuType = 0x0100000C }
     @{ Goos = 'darwin';  Goarch = 'amd64'; Name = 'hand_darwin_amd64';      Kind = 'macho'; CpuType = 0x01000007 }
     @{ Goos = 'windows'; Goarch = 'amd64'; Name = 'hand_windows_amd64.exe'; Kind = 'pe';    Machine = 0x8664 }
+    @{ Goos = 'windows'; Goarch = 'arm64'; Name = 'hand_windows_arm64.exe'; Kind = 'pe';    Machine = 0xAA64 }
 )
 
 function Read-Head([string]$Path, [int]$Count = 4096) {
@@ -193,13 +195,15 @@ $extra = @($onDisk | Where-Object { $expectedNames -notcontains $_ })
 $namesOk = ($missing.Count -eq 0) -and ($extra.Count -eq 0)
 $namesDetail = @()
 if ($missing.Count -gt 0) { $namesDetail += ('missing: ' + ($missing -join ', ')) }
-if ($extra.Count -gt 0) { $namesDetail += ('not one of the six targets: ' + ($extra -join ', ')) }
-Check 'exactly the six hand_<goos>_<goarch> artefacts exist' $namesOk ($namesDetail -join '; ')
+if ($extra.Count -gt 0) { $namesDetail += ('not one of the expected targets: ' + ($extra -join ', ')) }
+Check ("exactly the {0} hand_<goos>_<goarch> artefacts exist" -f $targets.Count) $namesOk ($namesDetail -join '; ')
 
 # .exe only for windows: the installers construct the download URL from the name, so the suffix is
 # part of the contract rather than a local convention.
-Check 'only the windows artefact carries .exe' `
-    (@($onDisk | Where-Object { $_ -match '\.exe$' }).Count -eq 1 -and ($onDisk -contains 'hand_windows_amd64.exe')) `
+$windowsNames = @($targets | Where-Object { $_.Goos -eq 'windows' } | ForEach-Object { $_.Name })
+$withExe = @($onDisk | Where-Object { $_ -match '\.exe$' })
+Check 'only the windows artefacts carry .exe' `
+    (($withExe.Count -eq $windowsNames.Count) -and (@($windowsNames | Where-Object { $withExe -notcontains $_ }).Count -eq 0)) `
     (($onDisk -join ', '))
 
 $empty = @($targets | Where-Object {
@@ -247,7 +251,7 @@ Write-Host 'SHA256SUMS.txt' -ForegroundColor Cyan
 $sums = Read-Sums (Join-Path $out 'SHA256SUMS.txt')
 Check 'SHA256SUMS.txt exists' $sums.Present ''
 Check 'every line is "<64 hex>  <name>" (sha256sum format, two spaces)' ($sums.Present -and $sums.Malformed.Count -eq 0) ($sums.Malformed -join '; ')
-# A release contains the six agent binaries and the brain archive. Re-deriving the expectation here
+# A release contains the seven agent binaries and the brain archive. Re-deriving the expectation here
 # (rather than trusting the rehearsal) is the point of this test; the archive is counted separately so
 # an agent binary that went missing still fails.
 # Entries is a name -> digest map, so the names are its keys.
@@ -277,7 +281,7 @@ $hostGoarch = (& go env GOARCH | Out-String).Trim()
 $hostTarget = $targets | Where-Object { $_.Goos -eq $hostGoos -and $_.Goarch -eq $hostGoarch } | Select-Object -First 1
 
 if (-not $hostTarget) {
-    Check 'the artefact for this machine runs' $false ("host is {0}/{1}, none of the six targets" -f $hostGoos, $hostGoarch)
+    Check 'the artefact for this machine runs' $false ("host is {0}/{1}, none of the {2} targets" -f $hostGoos, $hostGoarch, $targets.Count)
 } else {
     $native = Join-Path $out $hostTarget.Name
     try {

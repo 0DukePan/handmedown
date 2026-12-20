@@ -55,6 +55,17 @@ jobs:
           go build -trimpath -o hand ./cmd/hand
           ls -l hand* 2>/dev/null || true
 
+      # Cross-compile the target a developer cannot run locally on most machines: a broken
+      # windows/arm64 build should fail here, not on release day.
+      - name: cross-build windows/arm64
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          GOOS: windows
+          GOARCH: arm64
+          CGO_ENABLED: "0"
+        run: go build -trimpath -o hand_windows_arm64.exe ./cmd/hand
+
   brain:
     name: brain (ubuntu, OTP 29 / Elixir 1.20)
     runs-on: ubuntu-latest

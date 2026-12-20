@@ -23,6 +23,7 @@ jobs:
           - { goos: darwin,  goarch: arm64 }
           - { goos: darwin,  goarch: amd64 }
           - { goos: windows, goarch: amd64, ext: ".exe" }
+          - { goos: windows, goarch: arm64, ext: ".exe" }
     defaults:
       run:
         working-directory: agent
@@ -68,7 +69,7 @@ jobs:
           elixir-version: "1.20"
 
       # The release is built for the host it runs on. Shipping a cross-OS BEAM release is not a
-      # thing; `hand up` compiles it locally on Windows/macOS instead.
+      # thing; the README's brain instructions compile it locally on Windows/macOS instead.
       - name: Build release
         env:
           MIX_ENV: prod
@@ -110,7 +111,8 @@ jobs:
           missing=0
           for expected in \
             hand_linux_amd64 hand_linux_arm64 hand_linux_arm \
-            hand_darwin_arm64 hand_darwin_amd64 hand_windows_amd64.exe; do
+            hand_darwin_arm64 hand_darwin_amd64 \
+            hand_windows_amd64.exe hand_windows_arm64.exe; do
             if [ ! -f "$expected" ]; then
               echo "::error::missing artefact: $expected"
               missing=1

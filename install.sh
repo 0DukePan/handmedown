@@ -48,6 +48,15 @@ detect_target() {
         *) die "unsupported architecture: $machine (build from source instead)" ;;
     esac
 
+    # Git Bash on Windows can report the host machine inaccurately under emulation; Windows itself
+    # exposes the real architecture here.
+    if [ "$goos" = "windows" ] && [ -n "${PROCESSOR_ARCHITECTURE:-}" ]; then
+        case "$PROCESSOR_ARCHITECTURE" in
+            ARM64|arm64) goarch="arm64" ;;
+            AMD64|amd64) goarch="amd64" ;;
+        esac
+    fi
+
     # Only arm64 and amd64 are published for macOS; there is no 32-bit mac in the matrix.
     if [ "$goos" = "darwin" ] && [ "$goarch" = "arm" ]; then
         die "32-bit macOS is not supported; build from source instead"
