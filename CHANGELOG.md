@@ -7,7 +7,7 @@ The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 promises; the wire protocol carries a `v` field so the brain can refuse an agent it does not understand
 instead of guessing.
 
-## [Unreleased]
+## [0.1.0] - 2026-12-20
 
 ### Added
 

@@ -279,12 +279,11 @@ Targets: `linux/amd64`, `linux/arm64`, `linux/arm`, `darwin/arm64`, `darwin/amd6
 
 ## Status
 
-Working and covered by proofs: the runner, the journal, the scheduler, leases, the dashboard,
-battery-aware placement and 75% duty-cycle pacing on battery, TLS on the link (`HAND_TLS_CERT` /
-`HAND_TLS_KEY`), the installers and the release rehearsal. Not yet done: a tagged `v0.1.0` release
-(the install one-liners start working the moment it is cut), signed binaries, standby-brain
-clustering, Windows/arm64, and a Termux package. macOS is 64-bit only: Go no longer ships a 32-bit
-Darwin target. Known gaps are listed in [docs/DESIGN.md](docs/DESIGN.md).
+Shipped in `v0.1.0`: the runner, the journal, the scheduler, leases, the dashboard, battery-aware
+placement and 75% duty-cycle pacing on battery, TLS on the link (`HAND_TLS_CERT` / `HAND_TLS_KEY`),
+the installers and the release rehearsal. Still open: signed binaries, standby-brain clustering,
+Windows/arm64, and a Termux package. macOS is 64-bit only: Go no longer ships a 32-bit Darwin target.
+Known gaps are listed in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## License
 
