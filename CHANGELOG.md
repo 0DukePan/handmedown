@@ -48,9 +48,15 @@ Sizes are from a local Windows/amd64 build on 2026-11-17, because they are the a
 | Artifact | Size |
 |---|---:|
 | `hand.exe` (agent, `-ldflags "-s -w"`) | <!-- size:agent -->7.10 MB<!-- /size:agent --> |
-| brain `mix release` | <!-- size:brain -->125.32 MB<!-- /size:brain --> |
+| brain `mix release` | <!-- size:brain -->125.38 MB<!-- /size:brain --> |
 
-The <!-- size:ratio -->17.6x<!-- /size:ratio --> gap is why the agent is Go: it has to run on a phone that already has an OS.
+The <!-- size:ratio -->17.7x<!-- /size:ratio --> gap is why the agent is Go: it has to run on a phone that already has an OS.
+
+### Fixed
+
+- Upgraded the brain's `hpax` dependency from 1.1.0 to 1.1.1 to clear three HPACK security advisories
+  (header-value leakage and two encoder resource-exhaustion issues). `mix hex.audit` is clean again;
+  the measured release size above reflects the upgraded package.
 
 ### Added
 
