@@ -76,7 +76,7 @@ defmodule Handmedown.Web.Dashboard do
           <td class="id">#{escape(node["id"])}</td>
           <td>#{escape(node["arch"])}</td>
           <td class="num">#{node["cores"]}</td>
-          <td class="num">#{battery(node["battery"])}</td>
+          <td class="num">#{battery(node["battery"], node["power"])}</td>
           <td>#{thermal(node["thermal"])}</td>
           <td class="num">#{node["running"]}</td>
         </tr>
@@ -159,8 +159,12 @@ defmodule Handmedown.Web.Dashboard do
   defp status("conflicted"), do: ~s(<span class="bad">conflicted</span>)
   defp status(other), do: escape(other)
 
-  defp battery(percent) when is_integer(percent) and percent >= 0, do: "#{percent}%"
-  defp battery(_), do: "—"
+  defp battery(percent, power) when is_integer(percent) and percent >= 0 do
+    suffix = if power == "ac", do: " · ac", else: if(power == "battery", do: " · bat", else: "")
+    "#{percent}%#{suffix}"
+  end
+
+  defp battery(_, _), do: "—"
 
   defp thermal("nominal"), do: "nominal"
   defp thermal("warm"), do: ~s(<span class="warn">warm</span>)

@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Facts is one device's self-description.
@@ -23,6 +24,7 @@ type Facts struct {
 	MemMB      int
 	DiskFreeMB int
 	Battery    int    // percent, or -1 when there is no battery reading
+	Power      string // ac | battery | unknown
 	Thermal    string // nominal | warm | hot | unknown
 }
 
@@ -42,6 +44,7 @@ func Collect() Facts {
 		MemMB:      memMB(),
 		DiskFreeMB: diskFreeMB("."),
 		Battery:    battery(),
+		Power:      power(),
 		Thermal:    thermal(),
 	}
 }
@@ -51,19 +54,37 @@ func (f Facts) Summary() string {
 	battery := "no battery"
 	if f.Battery >= 0 {
 		battery = fmt.Sprintf("%d%%", f.Battery)
+		if f.Power == "ac" || f.Power == "battery" {
+			battery += " " + f.Power
+		}
 	}
 	return fmt.Sprintf("%s  %s/%s  %d cores  %d MB RAM  %d MB disk free  %s  thermal %s",
 		f.Host, f.OS, f.Arch, f.Cores, f.MemMB, f.DiskFreeMB, battery, f.Thermal)
 }
 
+// OnBattery reports whether the device is running on battery power right now.
+func (f Facts) OnBattery() bool { return f.Power == "battery" }
+
+// DutyIdle is how long a shard should rest after `active` spent working. On battery, a device works
+// at most 75% of the time (three parts work to one part rest), so a phone in a drawer does not cook
+// its battery running a fleet's shards. A wall-powered device rests zero.
+func (f Facts) DutyIdle(active time.Duration) time.Duration {
+	if !f.OnBattery() || active <= 0 {
+		return 0
+	}
+	return active / 3
+}
+
 // CanRun reports whether a shard of the given size could start here. It is intentionally permissive:
-// the scheduler uses full facts to *rank* devices, and only hard facts (disk, drained battery) veto.
+// the scheduler uses full facts to *rank* devices, and only hard facts (disk, drained battery, hot
+// thermal zone) veto.
 func (f Facts) CanRun(needDiskMB int) bool {
 	if f.DiskFreeMB > 0 && f.DiskFreeMB < needDiskMB {
 		return false
 	}
-	// A phone at 4% is a phone that is about to vanish mid-shard, which is legal but rude.
-	if f.Battery >= 0 && f.Battery < 15 {
+	// A phone at 4% on battery is a phone that is about to vanish mid-shard. One plugged into the
+	// wall is charging, so a low number is not a reason to leave it idle.
+	if f.Battery >= 0 && f.Battery < 15 && f.Power != "ac" {
 		return false
 	}
 	return f.Thermal != "hot"
@@ -121,4 +142,30 @@ func parsePmsetPercent(raw string) int {
 		return -1
 	}
 	return percent
+}
+
+// parsePowerStatus reads the sysfs power-supply status vocabulary. Anything unrecognised is unknown
+// rather than guessed, because a wrong "ac" would disable the battery duty cycle.
+func parsePowerStatus(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "charging", "full", "not charging":
+		return "ac"
+	case "discharging":
+		return "battery"
+	default:
+		return "unknown"
+	}
+}
+
+// parsePmsetPower reads the "Now drawing from ..." line of `pmset -g batt`.
+func parsePmsetPower(raw string) string {
+	lower := strings.ToLower(raw)
+	switch {
+	case strings.Contains(lower, "ac power"):
+		return "ac"
+	case strings.Contains(lower, "battery power"):
+		return "battery"
+	default:
+		return "unknown"
+	}
 }

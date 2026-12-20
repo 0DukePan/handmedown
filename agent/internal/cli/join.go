@@ -13,17 +13,22 @@ import (
 	"github.com/0DukePan/handmedown/agent/internal/facts"
 	"github.com/0DukePan/handmedown/agent/internal/jobrun"
 	"github.com/0DukePan/handmedown/agent/internal/link"
+	"github.com/0DukePan/handmedown/agent/internal/tlsclient"
 	"github.com/0DukePan/handmedown/agent/internal/version"
 )
 
-const joinUsage = `usage: hand join --brain <url> --token <token> [--verbose]
+const joinUsage = `usage: hand join --brain <url> --token <token> [--ca <pem>] [--verbose]
 
 Enrols this machine and stays connected, running whatever the brain leases.
 
 flags:
-  --brain <url>    http://host:port or ws://host:port/ws   (default http://127.0.0.1:4100)
+  --brain <url>    http://host:port or https://host:port   (default http://127.0.0.1:4100)
   --token <token>  the join token the brain printed at boot (or HAND_TOKEN)
+  --ca <pem>       certificate to trust for an https brain (or HAND_TLS_CA)
   --verbose, -v    stream command output, and say what is happening
+
+TLS: when the brain runs with HAND_TLS_CERT and HAND_TLS_KEY, point --brain at https:// and pass the
+same certificate with --ca (or HAND_TLS_CA). Verification is always on; there is no insecure switch.
 
 Stop with ctrl-c. Shards in progress are cancelled but their checkpoints stay on disk, so the work is
 recovered - here or on another device - without repeating what already finished.
@@ -33,6 +38,7 @@ recovered - here or on another device - without repeating what already finished.
 func joinCommand(args []string, stdout, stderr io.Writer) int {
 	brain := "http://127.0.0.1:4100"
 	token := os.Getenv("HAND_TOKEN")
+	ca := os.Getenv("HAND_TLS_CA")
 	verbose := false
 
 	for index := 0; index < len(args); index++ {
@@ -44,6 +50,8 @@ func joinCommand(args []string, stdout, stderr io.Writer) int {
 			}
 			brain = args[index+1]
 			index++
+		case strings.HasPrefix(args[index], "--brain="):
+			brain = strings.TrimPrefix(args[index], "--brain=")
 		case args[index] == "--token":
 			if index+1 >= len(args) {
 				fmt.Fprintf(stderr, "hand join: --token wants a value\n")
@@ -51,6 +59,17 @@ func joinCommand(args []string, stdout, stderr io.Writer) int {
 			}
 			token = args[index+1]
 			index++
+		case strings.HasPrefix(args[index], "--token="):
+			token = strings.TrimPrefix(args[index], "--token=")
+		case args[index] == "--ca":
+			if index+1 >= len(args) {
+				fmt.Fprintf(stderr, "hand join: --ca wants a PEM file\n")
+				return exitUsage
+			}
+			ca = args[index+1]
+			index++
+		case strings.HasPrefix(args[index], "--ca="):
+			ca = strings.TrimPrefix(args[index], "--ca=")
 		case args[index] == "--verbose" || args[index] == "-v":
 			verbose = true
 		case args[index] == "--help" || args[index] == "-h":
@@ -67,12 +86,19 @@ func joinCommand(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 
+	httpClient, err := tlsclient.Client(ca)
+	if err != nil {
+		fmt.Fprintf(stderr, "hand join: %v\n", err)
+		return exitFailure
+	}
+
 	ctx, stop := signalContext()
 	defer stop()
 
 	client := &link.Client{
-		URL:   socketURL(brain),
-		Token: token,
+		URL:        socketURL(brain),
+		Token:      token,
+		HTTPClient: httpClient,
 		Facts: func() map[string]any {
 			current := facts.Collect()
 			return map[string]any{
@@ -83,6 +109,7 @@ func joinCommand(args []string, stdout, stderr io.Writer) int {
 				"mem_mb":        current.MemMB,
 				"disk_free_mb":  current.DiskFreeMB,
 				"battery":       current.Battery,
+				"power":         current.Power,
 				"thermal":       current.Thermal,
 				"agent_version": version.Version,
 			}
@@ -119,6 +146,14 @@ func shardRunner(stdout io.Writer, verbose bool) link.Executor {
 		journalPath := filepath.Join(".hand", "journal", lease.JobID, lease.ShardID+".jsonl")
 		started := time.Now()
 
+		// A device running on battery holds a 75% duty cycle for the whole shard, so one shard cannot
+		// warm a phone between heartbeats. Wired devices have no hook and run at full speed.
+		current := facts.Collect()
+		var idleAfter func(time.Duration) time.Duration
+		if current.OnBattery() {
+			idleAfter = current.DutyIdle
+		}
+
 		result, err := jobrun.Run(ctx, jobrun.Options{
 			Command:     lease.Cmd,
 			Inputs:      lease.Inputs,
@@ -127,6 +162,7 @@ func shardRunner(stdout io.Writer, verbose bool) link.Executor {
 			JobID:       lease.JobID,
 			JournalPath: journalPath,
 			Verbose:     verbose,
+			IdleAfter:   idleAfter,
 		}, func(event jobrun.Event) {
 			if event.Outcome == jobrun.OutcomeFail {
 				fmt.Fprintf(stdout, "  %s failed: %v\n", event.Name, event.Err)

@@ -21,6 +21,25 @@ defmodule Handmedown.Schedule.ScorerTest do
     assert Scorer.eligible?(device(%{battery: 15}))
   end
 
+  test "a low-battery device that is charging is eligible" do
+    assert Scorer.eligible?(device(%{battery: 10, power: "ac"}))
+    refute Scorer.eligible?(device(%{battery: 10, power: "battery"}))
+  end
+
+  test "an idle device on AC beats an equally idle device on battery" do
+    ac = device(%{id: "n-ac", cores: 4, power: "ac"})
+    battery = device(%{id: "n-battery", cores: 4, power: "battery"})
+
+    assert Scorer.best([battery, ac], %{}).id == "n-ac"
+  end
+
+  test "a cool device beats an equally loaded warm device" do
+    warm = device(%{id: "n-warm", cores: 4, thermal: "warm"})
+    nominal = device(%{id: "n-nominal", cores: 4, thermal: "nominal"})
+
+    assert Scorer.best([warm, nominal], %{}).id == "n-nominal"
+  end
+
   test "a desktop that reports no battery is eligible" do
     # -1 means "no reading", not "empty". Treating it as empty would keep every desktop idle.
     assert Scorer.eligible?(device(%{battery: -1}))

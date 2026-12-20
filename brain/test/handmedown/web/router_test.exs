@@ -21,10 +21,19 @@ defmodule Handmedown.Web.RouterTest do
     conn(:get, path) |> Router.call([])
   end
 
-  defp post(path, body) do
-    conn(:post, path, body)
-    |> Plug.Conn.put_req_header("content-type", "application/json")
-    |> Router.call([])
+  defp post(path, body, token \\ "test-token") do
+    conn =
+      conn(:post, path, body)
+      |> Plug.Conn.put_req_header("content-type", "application/json")
+
+    conn =
+      if token do
+        Plug.Conn.put_req_header(conn, "authorization", "Bearer " <> token)
+      else
+        conn
+      end
+
+    Router.call(conn, [])
   end
 
   describe "GET /" do
@@ -43,6 +52,16 @@ defmodule Handmedown.Web.RouterTest do
     test "the live variant keeps the event stream, the snapshot variant drops it" do
       assert get("/").resp_body =~ "EventSource"
       refute get("/?live=0").resp_body =~ "EventSource"
+    end
+
+    test "the join command follows the configured TLS scheme" do
+      previous = Application.get_env(:handmedown, :scheme)
+      Application.put_env(:handmedown, :scheme, "https")
+      on_exit(fn -> Application.put_env(:handmedown, :scheme, previous) end)
+
+      body = get("/?live=0").resp_body
+      assert body =~ "hand join --brain https://&lt;this-host&gt;:4100"
+      refute body =~ "hand join --brain http://"
     end
   end
 
@@ -84,6 +103,33 @@ defmodule Handmedown.Web.RouterTest do
       assert {:ok, payload} = Jason.decode(response.resp_body)
       assert payload["shards"] == 1
       assert is_binary(payload["id"])
+    end
+
+    test "refuses a job with no token" do
+      body = Jason.encode!(%{"cmd" => ["echo", "hi"], "inputs" => ["a"], "shards" => 1})
+      response = post("/api/jobs", body, nil)
+
+      assert response.status == 401
+      refute response.resp_body =~ "echo"
+    end
+
+    test "refuses a job with the wrong token" do
+      body = Jason.encode!(%{"cmd" => ["echo", "hi"], "inputs" => ["a"], "shards" => 1})
+      response = post("/api/jobs", body, "not-the-token")
+
+      assert response.status == 401
+    end
+
+    test "the bearer scheme is case-insensitive" do
+      body = Jason.encode!(%{"cmd" => ["echo", "hi"], "inputs" => ["a"], "shards" => 1})
+
+      response =
+        conn(:post, "/api/jobs", body)
+        |> Plug.Conn.put_req_header("content-type", "application/json")
+        |> Plug.Conn.put_req_header("authorization", "bearer test-token")
+        |> Router.call([])
+
+      assert response.status == 201
     end
   end
 

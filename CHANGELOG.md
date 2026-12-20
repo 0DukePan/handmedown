@@ -11,6 +11,23 @@ instead of guessing.
 
 ### Added
 
+- Transport security: setting `HAND_TLS_CERT` and `HAND_TLS_KEY` on the brain serves HTTPS/WSS
+  through Bandit, switches the boot banner and dashboard join line to `https://`, and leaves plain
+  HTTP as the default for a trusted LAN. A half-configured pair fails at boot instead of silently
+  falling back to plaintext.
+- Agent: `hand join --ca <pem>` and `hand submit --ca <pem>` (or `HAND_TLS_CA`) trust a private brain
+  certificate in addition to the system roots. Verification is always on; there is no insecure flag.
+- Power-aware scheduling: devices report `ac` / `battery` / `unknown` alongside battery percentage
+  and thermal state. A device below 15% on battery is not leased (charging is fine), an AC device
+  outranks an equally loaded battery device, and a warm device ranks behind a cool one.
+- Battery duty cycle: a shard running on battery rests one third of each input's active time (75%
+  duty cycle) before the next input. The rest happens after the journal commits, so cancellation
+  during a rest resumes past finished work.
+- Proofs: `scripts\tasks.ps1 tls-proof` boots the brain over HTTPS with the localhost-only test
+  fixture, proves a client without the CA is refused, joins an agent over WSS, and completes a job
+  submitted over HTTPS.
+- Tests: first unit tests for `internal/jobrun` (pacing and cancellation during a rest), TLS client
+  tests, and a real WSS handshake test for `internal/link`.
 - Agent: `hand run [flags] -- <command>` — runs once per input, checkpointing each one, with
   `--inputs`, `--outdir`, `--shard i/n`, `--retries`, `--verbose`.
 - Agent: append-only journal with fsync per record. Replay refuses a sequence gap, ignores a torn final
@@ -33,33 +50,6 @@ instead of guessing.
   re-derives every digest, runs the native build to check it prints the injected version and platform,
   and proves the verifier rejects a deliberately corrupted copy. `scripts\tasks.ps1 release-test` runs
   the whole thing and re-derives the same facts independently.
-
-### Changed
-
-- `hand run` distinguishes "your tool failed" (exit 1) from "you called me wrong" (exit 2) and from
-  an interrupt (exit 130).
-- The README examples are now captured from real runs rather than written by hand; the aspirational
-  distributed snippet moved to where it is clearly future work.
-
-### Measured
-
-Sizes are from a local Windows/amd64 build on 2026-11-17, because they are the argument, not decoration:
-
-| Artifact | Size |
-|---|---:|
-| `hand.exe` (agent, `-ldflags "-s -w"`) | <!-- size:agent -->7.10 MB<!-- /size:agent --> |
-| brain `mix release` | <!-- size:brain -->125.38 MB<!-- /size:brain --> |
-
-The <!-- size:ratio -->17.7x<!-- /size:ratio --> gap is why the agent is Go: it has to run on a phone that already has an OS.
-
-### Fixed
-
-- Upgraded the brain's `hpax` dependency from 1.1.0 to 1.1.1 to clear three HPACK security advisories
-  (header-value leakage and two encoder resource-exhaustion issues). `mix hex.audit` is clean again;
-  the measured release size above reflects the upgraded package.
-
-### Added
-
 - Brain: `Handmedown.Schedule` owns every lease. 30 s TTL, 5 s sweep, retries until the attempt budget
   is spent, and requeue-on-lease-expiry. A device that disconnects loses its shards immediately rather
   than making the fleet wait for a timeout.
@@ -75,6 +65,40 @@ The <!-- size:ratio -->17.7x<!-- /size:ratio --> gap is why the agent is Go: it 
   and restarting it from disk.
 - Correctness tests for the scheduler: expiry and requeue, duplicate completion accepted, **different
   digest marked `conflicted` and never resolved by picking a winner**, retry budget, and rebalancing.
+
+### Changed
+
+- `hand run` distinguishes "your tool failed" (exit 1) from "you called me wrong" (exit 2) and from
+  an interrupt (exit 130).
+- The README examples are now captured from real runs rather than written by hand; the aspirational
+  distributed snippet moved to where it is clearly future work.
+- The README's status now reflects what is actually shipped and no longer claims 32-bit macOS;
+  Go ships no 32-bit Darwin target.
+
+### Fixed
+
+- Upgraded the brain's `hpax` dependency from 1.1.0 to 1.1.1 to clear three HPACK security advisories
+  (header-value leakage and two encoder resource-exhaustion issues). `mix hex.audit` is clean again;
+  the measured release size below reflects the upgraded package.
+- `Scorer.rank/2` now passes the shard into `eligible?/2`, so the attempt budget is honoured when
+  ranking, not only when calling `eligible?/2` directly.
+
+### Security
+
+- `POST /api/jobs` now requires the join token in `Authorization: Bearer`. `hand submit` already sent
+  the header, but the router ignored it, so any host on the LAN could submit commands to every
+  enrolled device. Missing or wrong tokens get `401` and create nothing.
+
+### Measured
+
+Sizes are from a local Windows/amd64 build on 2026-12-20, because they are the argument, not decoration:
+
+| Artifact | Size |
+|---|---:|
+| `hand.exe` (agent, `-ldflags "-s -w"`) | <!-- size:agent -->7.12 MB<!-- /size:agent --> |
+| brain `mix release` | <!-- size:brain -->125.38 MB<!-- /size:brain --> |
+
+The <!-- size:ratio -->17.6x<!-- /size:ratio --> gap is why the agent is Go: it has to run on a phone that already has an OS.
 
 ### Notes
 

@@ -34,6 +34,11 @@ type Options struct {
 	Retries     int
 	Verbose     bool
 	Env         map[string]string
+
+	// IdleAfter, when set, receives how long the last input took and returns how long to rest before
+	// the next one. It is how an on-battery device holds a duty cycle without changing what the job
+	// runs. nil means no pause.
+	IdleAfter func(active time.Duration) time.Duration
 }
 
 // Outcome is what happened to one input.
@@ -118,6 +123,9 @@ func Run(ctx context.Context, opts Options, observe Observer) (Result, error) {
 				Index: index, Total: len(opts.Inputs), Name: name,
 				Outcome: OutcomeFail, Duration: time.Since(startedInput), Err: exitErr,
 			})
+			if err := idle(ctx, opts, time.Since(startedInput)); err != nil {
+				return result, fmt.Errorf("cancelled: %w", err)
+			}
 			continue
 		}
 
@@ -131,6 +139,12 @@ func Run(ctx context.Context, opts Options, observe Observer) (Result, error) {
 			Index: index, Total: len(opts.Inputs), Name: name,
 			Outcome: OutcomeOK, Duration: time.Since(startedInput),
 		})
+
+		// The checkpoint is committed before resting, so a device that is interrupted during its rest
+		// resumes past this input instead of running it again.
+		if err := idle(ctx, opts, time.Since(startedInput)); err != nil {
+			return result, fmt.Errorf("cancelled: %w", err)
+		}
 	}
 
 	result.Duration = time.Since(started)
@@ -208,6 +222,28 @@ func runInput(ctx context.Context, opts Options, store *out.Store, input string,
 func notify(observe Observer, event Event) {
 	if observe != nil {
 		observe(event)
+	}
+}
+
+// idle applies the optional pacing hook, respecting cancellation so a revoked shard stops at once
+// instead of sleeping out its rest.
+func idle(ctx context.Context, opts Options, active time.Duration) error {
+	if opts.IdleAfter == nil {
+		return nil
+	}
+	wait := opts.IdleAfter(active)
+	if wait <= 0 {
+		return nil
+	}
+
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
 	}
 }
 

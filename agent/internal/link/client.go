@@ -24,11 +24,15 @@ type Executor func(ctx context.Context, lease Lease, progress func(done, total i
 
 // Client is one device's connection to one brain.
 type Client struct {
-	URL   string // ws://host:port/ws
+	URL   string // ws://host:port/ws or wss://host:port/ws
 	Token string
 	Facts func() map[string]any
 	Run   Executor
 	Log   io.Writer
+
+	// HTTPClient is used for the WebSocket dial. nil means the standard client, which trusts the OS
+	// roots. A brain with a private certificate supplies a client that also trusts that certificate.
+	HTTPClient *http.Client
 
 	BeatEvery time.Duration
 }
@@ -73,6 +77,7 @@ func (c *Client) session(ctx context.Context) error {
 
 	options := &websocket.DialOptions{
 		HTTPHeader: http.Header{"Authorization": []string{"Bearer " + c.Token}},
+		HTTPClient: c.HTTPClient,
 	}
 
 	socket, _, err := websocket.Dial(dialCtx, c.URL, options)
@@ -108,6 +113,8 @@ func (c *Client) session(ctx context.Context) error {
 				hello.DiskFreeMB, _ = value.(int)
 			case "battery":
 				hello.Battery, _ = value.(int)
+			case "power":
+				hello.Power, _ = value.(string)
 			case "thermal":
 				hello.Thermal, _ = value.(string)
 			case "agent_version":
@@ -322,12 +329,15 @@ func (s *session) startHeartbeat(ctx context.Context) func() {
 			}
 			s.mutex.Unlock()
 
-			payload := Beat{TS: time.Now().UTC().Format(time.RFC3339), Running: running, Seq: seq, Battery: -1, Thermal: "unknown"}
+			payload := Beat{TS: time.Now().UTC().Format(time.RFC3339), Running: running, Seq: seq, Battery: -1, Power: "unknown", Thermal: "unknown"}
 
 			if s.client.Facts != nil {
 				f := s.client.Facts()
 				if battery, ok := f["battery"].(int); ok {
 					payload.Battery = battery
+				}
+				if power, ok := f["power"].(string); ok {
+					payload.Power = power
 				}
 				if thermal, ok := f["thermal"].(string); ok {
 					payload.Thermal = thermal

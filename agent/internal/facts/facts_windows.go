@@ -78,6 +78,22 @@ func battery() int {
 	return int(status.BatteryLifePercent)
 }
 
+func power() string {
+	var status systemPowerStatus
+	ok, _, _ := procGetSystemPowerStatus.Call(uintptr(unsafe.Pointer(&status)))
+	if ok == 0 {
+		return "unknown"
+	}
+	switch status.ACLineStatus {
+	case 1:
+		return "ac"
+	case 0:
+		return "battery"
+	default:
+		return "unknown"
+	}
+}
+
 // thermal: Windows exposes this through WMI, which is COM and far more code than the signal is worth
 // in v0.1. Reporting unknown is honest and costs only a scheduling refinement.
 func thermal() string { return "unknown" }

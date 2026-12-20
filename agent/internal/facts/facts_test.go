@@ -3,6 +3,7 @@ package facts
 import (
 	"runtime"
 	"testing"
+	"time"
 )
 
 // Fixtures are real command output, so the parsers are tested against the format that actually
@@ -16,6 +17,10 @@ Buffers:          245120 kB
 
 const pmsetFixture = `Now drawing from 'Battery Power'
  -InternalBattery-0 (id=4653155)	97%; discharging; 0:22 remaining present: true
+`
+
+const pmsetAcFixture = `Now drawing from 'AC Power'
+ -InternalBattery-0 (id=4653155)	82%; charging; 0:44 remaining present: true
 `
 
 func TestParseMeminfoMB(t *testing.T) {
@@ -62,6 +67,51 @@ func TestParsePmsetPercent(t *testing.T) {
 	}
 }
 
+func TestParsePmsetPower(t *testing.T) {
+	if got := parsePmsetPower(pmsetFixture); got != "battery" {
+		t.Errorf("parsePmsetPower(battery fixture) = %q, want battery", got)
+	}
+	if got := parsePmsetPower(pmsetAcFixture); got != "ac" {
+		t.Errorf("parsePmsetPower(ac fixture) = %q, want ac", got)
+	}
+	if got := parsePmsetPower("no power information"); got != "unknown" {
+		t.Errorf("parsePmsetPower(junk) = %q, want unknown", got)
+	}
+}
+
+func TestParsePowerStatus(t *testing.T) {
+	cases := map[string]string{
+		"Charging":        "ac",
+		"Full":            "ac",
+		"Not charging":    "ac",
+		"Discharging":     "battery",
+		"  discharging\n": "battery",
+		"":                "unknown",
+		"USB":             "unknown",
+	}
+	for raw, want := range cases {
+		if got := parsePowerStatus(raw); got != want {
+			t.Errorf("parsePowerStatus(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}
+
+func TestDutyIdleHoldsSeventyFivePercentOnBattery(t *testing.T) {
+	onBattery := Facts{Power: "battery"}
+	if got := onBattery.DutyIdle(300 * time.Millisecond); got != 100*time.Millisecond {
+		t.Errorf("DutyIdle(300ms on battery) = %v, want 100ms", got)
+	}
+	if got := onBattery.DutyIdle(-time.Second); got != 0 {
+		t.Errorf("DutyIdle(negative) = %v, want 0", got)
+	}
+	if got := (Facts{Power: "ac"}).DutyIdle(time.Second); got != 0 {
+		t.Errorf("DutyIdle on AC = %v, want 0", got)
+	}
+	if got := (Facts{Power: "unknown"}).DutyIdle(time.Second); got != 0 {
+		t.Errorf("DutyIdle with unknown power = %v, want 0", got)
+	}
+}
+
 func TestCollectReportsSomethingUseful(t *testing.T) {
 	got := Collect()
 
@@ -85,6 +135,11 @@ func TestCollectReportsSomethingUseful(t *testing.T) {
 	if got.Battery < -1 || got.Battery > 100 {
 		t.Errorf("Battery = %d, want -1 or 0..100", got.Battery)
 	}
+	switch got.Power {
+	case "ac", "battery", "unknown":
+	default:
+		t.Errorf("Power = %q, want ac/battery/unknown", got.Power)
+	}
 	if got.Summary() == "" {
 		t.Error("Summary is empty")
 	}
@@ -98,8 +153,16 @@ func TestCanRunVetoesOnlyHardFacts(t *testing.T) {
 
 	drained := healthy
 	drained.Battery = 10
+	drained.Power = "battery"
 	if drained.CanRun(1_000) {
-		t.Error("device at 10% accepted work")
+		t.Error("device at 10% on battery accepted work")
+	}
+
+	charging := healthy
+	charging.Battery = 10
+	charging.Power = "ac"
+	if !charging.CanRun(1_000) {
+		t.Error("device at 10% while charging was refused work")
 	}
 
 	hot := healthy

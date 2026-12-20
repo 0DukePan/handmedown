@@ -11,12 +11,21 @@ import (
 	"time"
 
 	"github.com/0DukePan/handmedown/agent/internal/spec"
+	"github.com/0DukePan/handmedown/agent/internal/tlsclient"
 )
 
-const submitUsage = `usage: hand submit --brain <url> --token <token> --inputs <glob> [--shards N] [--outdir dir] -- <command...>
+const submitUsage = `usage: hand submit --brain <url> --token <token> --inputs <glob> [--shards N] [--outdir dir] [--ca <pem>] -- <command...>
 
 Sends a job to the brain and prints where to watch it. The inputs are expanded and sorted here, on the
 machine you are typing on, so the brain never has to guess what a glob meant.
+
+flags:
+  --brain <url>    http://host:port or https://host:port   (default http://127.0.0.1:4100)
+  --token <token>  the join token the brain printed at boot (or HAND_TOKEN)
+  --inputs <glob>  files to split across shards
+  --shards <n>     how many shards to split the inputs into (default 1)
+  --outdir <dir>   where agents write outputs (default out)
+  --ca <pem>       certificate to trust for an https brain (or HAND_TLS_CA)
 
 This is a convenience over POST /api/jobs - the API is the interface, this is the ergonomics.
 `
@@ -25,6 +34,7 @@ This is a convenience over POST /api/jobs - the API is the interface, this is th
 func submitCommand(args []string, stdout, stderr io.Writer) int {
 	brain := "http://127.0.0.1:4100"
 	token := os.Getenv("HAND_TOKEN")
+	ca := os.Getenv("HAND_TLS_CA")
 	shards := 1
 	outDir := "out"
 
@@ -48,6 +58,10 @@ func submitCommand(args []string, stdout, stderr io.Writer) int {
 			token = next(args, &index)
 		case strings.HasPrefix(arg, "--token="):
 			token = strings.TrimPrefix(arg, "--token=")
+		case arg == "--ca":
+			ca = next(args, &index)
+		case strings.HasPrefix(arg, "--ca="):
+			ca = strings.TrimPrefix(arg, "--ca=")
 		case arg == "--shards":
 			if _, err := fmt.Sscanf(next(args, &index), "%d", &shards); err != nil {
 				fmt.Fprintf(stderr, "hand submit: --shards wants a number\n")
@@ -108,7 +122,13 @@ func submitCommand(args []string, stdout, stderr io.Writer) int {
 	request.Header.Set("content-type", "application/json")
 	request.Header.Set("authorization", "Bearer "+token)
 
-	client := &http.Client{Timeout: 15 * time.Second}
+	client, err := tlsclient.Client(ca)
+	if err != nil {
+		fmt.Fprintf(stderr, "hand submit: %v\n", err)
+		return exitFailure
+	}
+	client.Timeout = 15 * time.Second
+
 	response, err := client.Do(request)
 	if err != nil {
 		fmt.Fprintf(stderr, "hand submit: cannot reach %s: %v\nIs the brain running? `hand up`\n", url, err)

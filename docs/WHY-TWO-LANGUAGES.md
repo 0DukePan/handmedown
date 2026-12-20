@@ -25,14 +25,14 @@ a phone that also runs an OS. The brain cannot be Go, in the sense that matters:
 project rebuilding supervision, per-device processes, broadcast fan-out and a hot-reloadable control
 plane, and you would do it worse than the runtime that ships the first three.
 
-Measured in this repo on 2026-11-17 (Windows/amd64), because an argument with no numbers is an opinion:
+Measured in this repo on 2026-12-20 (Windows/amd64), because an argument with no numbers is an opinion:
 
 | Artifact | Size | What it means |
 |---|---:|---|
-| `hand.exe` (agent, stripped) | <!-- size:agent -->7.10 MB<!-- /size:agent --> | one static binary, no runtime, cross-compiles to 6 targets |
+| `hand.exe` (agent, stripped) | <!-- size:agent -->7.12 MB<!-- /size:agent --> | one static binary, no runtime, cross-compiles to 6 targets |
 | `mix release` (brain) | <!-- size:brain -->125.38 MB<!-- /size:brain --> | OTP included; must be installed where the brain runs |
 
-A <!-- size:ratio -->17.7x<!-- /size:ratio --> difference. That is not a stylistic preference about languages; it decides what can be installed
+A <!-- size:ratio -->17.6x<!-- /size:ratio --> difference. That is not a stylistic preference about languages; it decides what can be installed
 on the device at the other end of the wire.
 
 ## The rule that keeps it honest

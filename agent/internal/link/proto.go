@@ -55,6 +55,7 @@ type Hello struct {
 	MemMB        int    `json:"mem_mb"`
 	DiskFreeMB   int    `json:"disk_free_mb"`
 	Battery      int    `json:"battery"` // percent, or -1 when the device has no battery reading
+	Power        string `json:"power"`   // ac | battery | unknown
 	Thermal      string `json:"thermal"` // nominal | warm | hot | unknown
 	Token        string `json:"token"`
 }
@@ -72,6 +73,7 @@ type Beat struct {
 	TS      string           `json:"ts"`
 	Running []string         `json:"running"`
 	Battery int              `json:"battery"`
+	Power   string           `json:"power"`
 	Thermal string           `json:"thermal"`
 	Load    float64          `json:"load"`
 	Seq     map[string]int64 `json:"seq,omitempty"`

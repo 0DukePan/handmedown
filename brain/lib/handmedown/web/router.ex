@@ -53,11 +53,15 @@ defmodule Handmedown.Web.Router do
   end
 
   post "/api/jobs" do
-    {:ok, body, conn} = read_body(conn)
+    if not authorized?(conn) do
+      send_resp(conn, 401, ~s({"error":"missing or invalid join token"}))
+    else
+      {:ok, body, conn} = read_body(conn)
 
-    case Jason.decode(body) do
-      {:ok, payload} -> create_job(payload, conn)
-      {:error, _} -> send_resp(conn, 400, ~s({"error":"body must be JSON"}))
+      case Jason.decode(body) do
+        {:ok, payload} -> create_job(payload, conn)
+        {:error, _} -> send_resp(conn, 400, ~s({"error":"body must be JSON"}))
+      end
     end
   end
 
@@ -81,6 +85,33 @@ defmodule Handmedown.Web.Router do
   # handles the empty string fine, but calling it unconditionally is what the tests expect to be safe
   # for every route, so the guard is on the plug being a conn at all rather than on the string.
   defp query_string(conn, _opts), do: Plug.Conn.fetch_query_params(conn)
+
+  # The join token protects both ways into the fleet: an agent saying hello over the socket, and a
+  # client submitting a job here. `hand submit` already sent this header; the router used to ignore
+  # it, which meant anyone on the LAN could run commands on every enrolled device.
+  defp authorized?(conn) do
+    case Plug.Conn.get_req_header(conn, "authorization") do
+      [header | _] ->
+        case String.split(header, " ", parts: 2) do
+          [scheme, presented] ->
+            String.downcase(scheme) == "bearer" and secure_compare(presented, join_token())
+
+          _ ->
+            false
+        end
+
+      [] ->
+        false
+    end
+  end
+
+  defp secure_compare(left, right) do
+    if byte_size(left) == byte_size(right) do
+      Plug.Crypto.secure_compare(left, right)
+    else
+      false
+    end
+  end
 
   defp stream(conn) do
     receive do
@@ -134,8 +165,10 @@ defmodule Handmedown.Web.Router do
 
   defp join_token, do: Application.get_env(:handmedown, :join_token, "dev")
 
+  defp scheme, do: Application.get_env(:handmedown, :scheme, "http")
+
   defp join_url do
     port = Application.get_env(:handmedown, :port, 4100)
-    "hand join --brain http://<this-host>:#{port} --token #{join_token()}"
+    "hand join --brain #{scheme()}://<this-host>:#{port} --token #{join_token()}"
   end
 end

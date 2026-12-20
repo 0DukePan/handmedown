@@ -12,14 +12,17 @@ defmodule Handmedown.Schedule.Scorer do
   """
 
   @min_battery 15
+  @battery_penalty 0.25
+  @warm_penalty 0.5
 
   @doc """
   Nodes ranked best-first. Each node is a map with at least `:id`, `:cores`, `:battery`, `:thermal`
-  and `:running` (how many shards it holds right now).
+  and `:running` (how many shards it holds right now); `:power` (`"ac"`, `"battery"`, `"unknown"`) is
+  optional.
   """
   def rank(nodes, shard) do
     nodes
-    |> Enum.filter(&eligible?/1)
+    |> Enum.filter(&eligible?(&1, shard))
     |> Enum.map(fn node -> %{node: node, score: score(node, shard)} end)
     |> Enum.sort_by(fn entry -> {entry.score, entry.node.id} end)
   end
@@ -41,6 +44,7 @@ defmodule Handmedown.Schedule.Scorer do
   def eligible?(node, shard \\ %{}) do
     thermal = Map.get(node, :thermal, "unknown")
     battery = Map.get(node, :battery, -1)
+    power = Map.get(node, :power, "unknown")
     cores = Map.get(node, :cores, 1) |> max(1)
     running = Map.get(node, :running, 0)
     attempts = shard |> Map.get("attempts", 0)
@@ -48,7 +52,8 @@ defmodule Handmedown.Schedule.Scorer do
 
     cond do
       thermal == "hot" -> false
-      battery >= 0 and battery < @min_battery -> false
+      # A low battery is only a veto while it is actually draining. Plugged in at 10% is fine.
+      battery >= 0 and battery < @min_battery and power != "ac" -> false
       running >= cores -> false
       attempts >= max_attempts -> false
       true -> true
@@ -57,11 +62,19 @@ defmodule Handmedown.Schedule.Scorer do
 
   @doc """
   Lower is better. The `+1` is the shard being placed, so a busy device loses to an idle one before any
-  other tie-breaker is reached.
+  other tie-breaker is reached. An otherwise-equal device on AC beats one on battery, and a warm
+  device falls behind a cool one, so the fleet prefers hardware that can run full tilt.
   """
   def score(node, _shard) do
     cores = Map.get(node, :cores, 1) |> max(1)
     running = Map.get(node, :running, 0)
-    (running + 1) / cores
+    base = (running + 1) / cores
+
+    power_penalty =
+      if Map.get(node, :power, "unknown") == "battery", do: @battery_penalty, else: 0.0
+
+    thermal_penalty = if Map.get(node, :thermal, "unknown") == "warm", do: @warm_penalty, else: 0.0
+
+    base + power_penalty + thermal_penalty
   end
 end

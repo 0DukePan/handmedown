@@ -153,6 +153,27 @@ Agents dial **out**, so there is nothing to port-forward and nothing that stops 
 phone changes network. The brain splits the input list into shards, leases each to a device, and
 takes it back if the device goes quiet.
 
+### Encrypt the link (optional)
+
+The brain is plain HTTP by default, which keeps the first command free of certificates. To serve
+HTTPS/WSS with a certificate you already have (a tailnet, mkcert, an internal CA):
+
+```sh
+# brain
+HAND_TLS_CERT=cert.pem HAND_TLS_KEY=key.pem mix run --no-halt
+
+# on each device
+hand join --brain https://192.168.1.20:4100 --token <token> --ca cert.pem
+
+# from anywhere
+hand submit --brain https://192.168.1.20:4100 --token <token> --ca cert.pem \
+  --inputs '*.mov' --shards 4 -- ./transcode --in "$HAND_INPUT" --out "$HAND_OUTPUT"
+```
+
+`--ca` (or `HAND_TLS_CA`) adds that certificate on top of the system roots, so a brain with a
+public CA certificate needs no flag. Verification is always on: there is no insecure switch. The
+boot banner and the dashboard's join line switch to `https://` / `wss://` automatically.
+
 ## How it stays correct
 
 The claim, stated narrowly enough to defend:
@@ -173,13 +194,19 @@ What that does **not** buy you: exactly-once *execution*. A retried input runs y
 If it has side effects, make it idempotent — as with every scheduler ever built. The full
 statement, including the limits, is in [docs/DESIGN.md](docs/DESIGN.md).
 
+Power is part of placement: a device on AC outranks an equally loaded one on battery, a warm device
+falls behind a cool one, and a device below 15% on battery — not while charging — is not given work.
+A shard running on battery rests one third of each input's active time (a 75% duty cycle) after the
+checkpoint is committed, so a phone in a drawer stays useful without being cooked.
+
 ## What it does not do
 
 - **No containers, no YAML, no scheduler DSL.** A job is a command and a way to split its inputs.
 - **No inbound ports and no router changes.** Agents dial out.
 - **No exactly-once side effects.** See above.
-- **No TLS, and no auth beyond a join token.** Run it on a LAN or over Tailscale. See
-  [SECURITY.md](SECURITY.md).
+- **No per-device roles or revocation.** One join token protects both the agent socket and the job
+  API. TLS is opt-in with a certificate you supply; plain HTTP remains the default for a trusted
+  LAN or tailnet. See [SECURITY.md](SECURITY.md).
 - **No GPU pools, no model sharding, no cloud.**
 - **No telemetry.** The binary talks to your brain and nothing else.
 
@@ -213,11 +240,12 @@ _bootstrap\env.ps1            # Go 1.27, OTP 29, Elixir 1.20 on this shell's PAT
 scripts\tasks.ps1 check       # gofmt, vet, test, format, compile --warnings-as-errors, test
 scripts\tasks.ps1 proof       # hard-kill a local run; assert finished work is never repeated
 scripts\tasks.ps1 e2e         # brain + agent + lease + completion + brain crash, real processes
+scripts\tasks.ps1 tls-proof   # the same loop over HTTPS/WSS, with a test certificate
 ```
 
-Agents and tests, by the numbers: 58 Go test functions, 40 ExUnit tests, and two behavioural
-proofs that spawn real processes and kill them ungracefully, because that is the only way to test
-a claim about dying.
+Agents and tests, by the numbers: 65 Go test functions, 47 ExUnit tests, and three behavioural
+proofs (`proof`, `e2e`, `tls-proof`) that spawn real processes and kill them ungracefully, because
+that is the only way to test a claim about dying.
 
 The documentation is checked too, not just written:
 
@@ -251,10 +279,12 @@ Targets: `linux/amd64`, `linux/arm64`, `linux/arm`, `darwin/arm64`, `darwin/amd6
 
 ## Status
 
-Working and covered by proofs: the runner, the journal, the scheduler, leases, the dashboard, the
-installers and the release rehearsal. Not yet done: TLS on the agent link, a tagged `v0.1.0`
-release (the install one-liners start working the moment it is cut), 32-bit macOS, and the
-Termux-specific duty-cycle capping. Known gaps are listed in [docs/DESIGN.md](docs/DESIGN.md).
+Working and covered by proofs: the runner, the journal, the scheduler, leases, the dashboard,
+battery-aware placement and 75% duty-cycle pacing on battery, TLS on the link (`HAND_TLS_CERT` /
+`HAND_TLS_KEY`), the installers and the release rehearsal. Not yet done: a tagged `v0.1.0` release
+(the install one-liners start working the moment it is cut), signed binaries, standby-brain
+clustering, Windows/arm64, and a Termux package. macOS is 64-bit only: Go no longer ships a 32-bit
+Darwin target. Known gaps are listed in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## License
 

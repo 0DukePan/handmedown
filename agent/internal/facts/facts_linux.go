@@ -53,6 +53,25 @@ func battery() int {
 	return -1
 }
 
+func power() string {
+	patterns := []string{
+		"/sys/class/power_supply/BAT*/status",
+		"/sys/class/power_supply/battery/status",
+	}
+	for _, pattern := range patterns {
+		matches, err := filepath.Glob(pattern)
+		if err != nil || len(matches) == 0 {
+			continue
+		}
+		raw, err := os.ReadFile(matches[0])
+		if err != nil {
+			continue
+		}
+		return parsePowerStatus(string(raw))
+	}
+	return "unknown"
+}
+
 func thermal() string {
 	matches, err := filepath.Glob("/sys/class/thermal/thermal_zone*/temp")
 	if err != nil || len(matches) == 0 {

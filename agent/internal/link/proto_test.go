@@ -12,9 +12,9 @@ func TestRoundTripEveryMessage(t *testing.T) {
 		payload any
 		into    func() any
 	}{
-		{"hello", Hello{Host: "pixel", OS: "android", Arch: "arm64", Cores: 8, Battery: 74, Thermal: "warm", Token: "t"}, func() any { return &Hello{} }},
+		{"hello", Hello{Host: "pixel", OS: "android", Arch: "arm64", Cores: 8, Battery: 74, Power: "battery", Thermal: "warm", Token: "t"}, func() any { return &Hello{} }},
 		{"welcome", Welcome{NodeID: "n-1", BrainVersion: "0.1.0", BeatMS: 5000}, func() any { return &Welcome{} }},
-		{"beat", Beat{TS: "2026-11-17T17:00:00Z", Running: []string{"s-1"}, Battery: 12, Thermal: "hot", Load: 0.4, Seq: map[string]int64{"s-1": 7}}, func() any { return &Beat{} }},
+		{"beat", Beat{TS: "2026-11-17T17:00:00Z", Running: []string{"s-1"}, Battery: 12, Power: "battery", Thermal: "hot", Load: 0.4, Seq: map[string]int64{"s-1": 7}}, func() any { return &Beat{} }},
 		{"lease", Lease{ShardID: "s-1", JobID: "j-1", Attempt: 2, Cmd: []string{"tool", "--x"}, Env: map[string]string{"A": "b"}, Inputs: []string{"/in/a"}, Index: 1, Total: 3, TTLMS: 30000}, func() any { return &Lease{} }},
 		{"ack", Ack{ShardID: "s-1", ResumeSeq: 9}, func() any { return &Ack{} }},
 		{"progress", Progress{ShardID: "s-1", Seq: 4, Done: 4, Total: 10}, func() any { return &Progress{} }},

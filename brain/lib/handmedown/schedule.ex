@@ -95,6 +95,7 @@ defmodule Handmedown.Schedule do
       arch: Map.get(facts, "arch", "unknown"),
       host: Map.get(facts, "host", node_id),
       battery: Map.get(facts, "battery", -1),
+      power: Map.get(facts, "power", "unknown"),
       thermal: Map.get(facts, "thermal", "unknown"),
       load: 0.0,
       running: MapSet.new(),
@@ -116,6 +117,7 @@ defmodule Handmedown.Schedule do
           arch: node.arch,
           cores: node.cores,
           battery: node.battery,
+          power: node.power,
           thermal: node.thermal,
           load: node.load,
           running: MapSet.size(node.running),
@@ -206,6 +208,7 @@ defmodule Handmedown.Schedule do
           | beat_at: now_ms(),
             load: Map.get(payload, "load", 0.0),
             battery: Map.get(payload, "battery", node.battery),
+            power: Map.get(payload, "power", node.power),
             thermal: Map.get(payload, "thermal", node.thermal)
         }
 
@@ -283,6 +286,7 @@ defmodule Handmedown.Schedule do
         id: node.id,
         cores: node.cores,
         battery: node.battery,
+        power: node.power,
         thermal: node.thermal,
         running: MapSet.size(node.running)
       }
@@ -438,6 +442,7 @@ defmodule Handmedown.Schedule do
             "arch" => node.arch,
             "cores" => node.cores,
             "battery" => node.battery,
+            "power" => node.power,
             "thermal" => node.thermal,
             "running" => MapSet.size(node.running),
             "beat_at" => node.beat_at

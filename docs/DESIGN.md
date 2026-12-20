@@ -71,6 +71,26 @@ Mode B runs the command once per input with this environment contract:
 The command exits non-zero and the input is retried (mode B, up to `--retries`). It exits zero and the
 agent commits the output.
 
+## Power and thermal
+
+Devices report battery percentage, power source (`ac`, `battery`, `unknown`) and a coarse thermal
+bucket. Placement is a ranking, with hard vetoes only for facts that would lose work:
+
+| Signal | Effect |
+|---|---|
+| battery < 15% while not on AC | not eligible — it is about to disappear |
+| battery < 15% while charging | eligible like any AC device |
+| thermal `hot` | not eligible |
+| thermal `warm` | ranked behind equally loaded cool devices |
+| running on battery | ranked behind an equally loaded device on AC |
+| running on battery | after each input, rests one third of the time it just worked (75% duty cycle) |
+
+The last row is enforced on the device, inside the shared job engine, after the journal has committed
+the input: an interruption during the rest resumes past it rather than rerunning it. A phone in a
+drawer stays useful without being cooked; plugging it in removes both the preference and the rest.
+A device whose power state cannot be read reports `unknown` and gets neither the preference nor the
+rest, which is the honest failure mode on hardware without a battery interface.
+
 ## The journal
 
 Per shard: `.hand/journal/<job_id>/<shard_id>.jsonl`. Append-only, one JSON object per line, `fsync`
@@ -115,6 +135,14 @@ temporary name in the same directory and committed with an atomic `rename`. A re
 either overwrites its own part with identical bytes, or lands beside it under a different digest — where
 the conflict check above catches it.
 
+## Transport
+
+Plain HTTP/WebSocket is the default so the first command needs no certificate; it is meant for a
+trusted LAN or tailnet. `HAND_TLS_CERT` + `HAND_TLS_KEY` switch Bandit to HTTPS/WSS, the boot banner
+and the dashboard join line use `https://`, and every client verifies the certificate. `--ca` /
+`HAND_TLS_CA` adds a private CA to the system roots. There is no flag that turns verification off.
+The same join token protects the socket (`hello`) and the job API (`Authorization: Bearer`).
+
 ## What is not guaranteed
 
 - **Exactly-once execution.** A retried input runs the command again. Side-effecting commands must be
@@ -139,7 +167,7 @@ the conflict check above catches it.
 | Grandchild processes survive a cancel on Windows | A cancelled build may keep burning CPU briefly | The result is still correct; only the tidiness of the cancel is affected |
 | Device clock skew | Progress timestamps on the dashboard can look out of order | Leases are computed on the brain, so scheduling is unaffected |
 | A device that loses the brain mid-shard keeps working | Work continues on a lease the brain has already requeued | The journal makes the retry safe; at most one attempt's work is duplicated |
-| No TLS, token auth only | Traffic is readable on the local network | Documented in `SECURITY.md`; LAN or Tailscale only |
+| One shared join token, no per-device revocation | Any token holder can enrol a device or submit work; read-only dashboard and `/api/state` are unauthenticated | v0.1 scope, documented in `SECURITY.md`; keep it on a LAN or tailnet and enable TLS when the network is not trusted |
 
 ## Budgets
 

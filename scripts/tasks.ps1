@@ -16,7 +16,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('check', 'fmt', 'build', 'agent', 'brain', 'proof', 'e2e', 'release-rehearsal', 'release-test', 'test-installers', 'test-workflows', 'measure-sizes', 'test-readme', 'demo-gif', 'dashboard-image', 'help')]
+    [ValidateSet('check', 'fmt', 'build', 'agent', 'brain', 'proof', 'e2e', 'tls-proof', 'release-rehearsal', 'release-test', 'test-installers', 'test-workflows', 'measure-sizes', 'test-readme', 'demo-gif', 'dashboard-image', 'help')]
     [string]$Task = 'help',
 
     # Everything after the task name, passed through to `go run` for the `agent` task.
@@ -204,6 +204,15 @@ function Invoke-E2E {
     Invoke-ChildScript $script
 }
 
+function Invoke-TlsProof {
+    Need-Toolchains
+    $script = Join-Path $repo 'scripts\e2e-tls.ps1'
+    if (-not (Test-Path -LiteralPath $script)) {
+        throw "scripts\e2e-tls.ps1 is missing"
+    }
+    Invoke-ChildScript $script
+}
+
 function Invoke-Proof {
     Need-Toolchains
     $script = Join-Path $repo 'scripts\proofs.ps1'
@@ -227,6 +236,7 @@ switch ($Task) {
     }
     'proof' { Invoke-Proof }
     'e2e'   { Invoke-E2E }
+    'tls-proof' { Invoke-TlsProof }
     'release-rehearsal' { Invoke-ReleaseRehearsal }
     'release-test'      { Invoke-ReleaseTest }
     'test-installers' { Invoke-TestInstallers }
@@ -246,6 +256,7 @@ handmedown tasks
   scripts\tasks.ps1 brain     run the brain in dev
   scripts\tasks.ps1 proof     local proof: hard-kill and resume a run
   scripts\tasks.ps1 e2e       end-to-end: brain, agent, lease, completion, brain crash
+  scripts\tasks.ps1 tls-proof end-to-end over HTTPS/WSS with a test certificate
   scripts\tasks.ps1 release-rehearsal [vX.Y.Z]   build + verify the six release artefacts offline
   scripts\tasks.ps1 release-test      test that rehearsal: names, formats, checksums, corruption
   scripts\tasks.ps1 test-installers   both installers, against a stubbed release over loopback

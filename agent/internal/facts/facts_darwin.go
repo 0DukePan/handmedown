@@ -37,6 +37,14 @@ func battery() int {
 	return parsePmsetPercent(string(out))
 }
 
+func power() string {
+	out, err := exec.Command("pmset", "-g", "batt").Output()
+	if err != nil {
+		return "unknown"
+	}
+	return parsePmsetPower(string(out))
+}
+
 // thermal: macOS does not expose a stable CLI reading, and `powermetrics` needs sudo. Unknown is the
 // honest answer; a Mac is not the device that will cook itself running a shard.
 func thermal() string { return "unknown" }

@@ -30,18 +30,35 @@ defmodule Handmedown.Application do
   defp server_children do
     if Application.get_env(:handmedown, :start_server, true) do
       port = Application.get_env(:handmedown, :port, 4100)
+      scheme = Application.get_env(:handmedown, :scheme, "http")
 
       # Printed rather than logged: this is the one thing a user needs on first run, and it must
       # appear even when the log level is warning.
       IO.puts("""
 
       handmedown brain
-        dashboard  http://localhost:#{port}
-        join       hand join --brain http://<this-host>:#{port} --token #{Application.get_env(:handmedown, :join_token)}
+        dashboard  #{scheme}://localhost:#{port}
+        join       hand join --brain #{scheme}://<this-host>:#{port} --token #{Application.get_env(:handmedown, :join_token)}
         state      #{Application.get_env(:handmedown, :data_dir) || "(in memory)"}
       """)
 
-      [{Bandit, plug: Handmedown.Web.Router, port: port}]
+      options = [plug: Handmedown.Web.Router, port: port]
+
+      options =
+        case Application.get_env(:handmedown, :tls) do
+          nil ->
+            options
+
+          tls ->
+            options ++
+              [
+                scheme: :https,
+                certfile: Keyword.fetch!(tls, :certfile),
+                keyfile: Keyword.fetch!(tls, :keyfile)
+              ]
+        end
+
+      [{Bandit, options}]
     else
       []
     end

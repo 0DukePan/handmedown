@@ -88,7 +88,7 @@ foreach ($command in $documented) {
 Check 'the README documents at least the four core commands' ($documented.Count -ge 3) ($documented -join ', ')
 
 # The flags a reader is told to type must at least be accepted by the command they are attached to.
-foreach ($flag in @('--inputs', '--outdir', '--shards', '--brain', '--token')) {
+foreach ($flag in @('--inputs', '--outdir', '--shards', '--brain', '--token', '--ca')) {
     $shown = $readme -match [regex]::Escape($flag)
     if (-not $shown) { continue }
     $accepted = $help -match [regex]::Escape($flag)

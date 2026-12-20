@@ -6,4 +6,5 @@ package facts
 func memMB() int              { return 0 }
 func diskFreeMB(_ string) int { return 0 }
 func battery() int            { return -1 }
+func power() string           { return "unknown" }
 func thermal() string         { return "unknown" }

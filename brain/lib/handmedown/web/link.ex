@@ -135,6 +135,7 @@ defmodule Handmedown.Web.Link do
         "mem_mb" => data["mem_mb"] || 0,
         "disk_free_mb" => data["disk_free_mb"] || 0,
         "battery" => data["battery"] || -1,
+        "power" => data["power"] || "unknown",
         "thermal" => data["thermal"] || "unknown",
         "agent_version" => data["agent_version"] || "unknown"
       }
